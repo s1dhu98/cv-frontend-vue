@@ -18,6 +18,8 @@ import i18n from '#/locales/i18n';
 import { routes } from '#/router';
 import vuetify from '#/plugins/vuetify';
 import simulator from '#/pages/simulator.vue';
+import { useTestBenchStore } from '#/store/testBenchStore';
+import { nextTick } from 'vue';
 
 vi.mock('codemirror', async (importOriginal) => {
     const actual = await importOriginal();
@@ -343,5 +345,59 @@ describe('Simulator Misc-Elements Testing', () => {
                 expect(simulationArea.simulationQueue.isEmpty()).toBe(true);
             },
         );
+    });
+
+    describe('Testbench Creator CSV import', () => {
+        test('re-importing an exported CSV keeps the group names', async () => {
+            const testBenchStore = useTestBenchStore();
+            testBenchStore.testbenchData = {
+                testData: {
+                    type: 'comb',
+                    title: 'CSV round trip',
+                    groups: [
+                        { label: 'Group 1', inputs: [{ label: 'A', bitWidth: 1, values: ['0', '1'] }], outputs: [{ label: 'Y', bitWidth: 1, values: ['1', '0'] }], n: 2 },
+                        { label: 'Edge cases', inputs: [{ label: 'A', bitWidth: 1, values: ['1'] }], outputs: [{ label: 'Y', bitWidth: 1, values: ['0'] }], n: 1 },
+                    ],
+                },
+                currentGroup: 0,
+                currentCase: 0,
+            };
+            testBenchStore.showTestBenchCreator = true;
+            await nextTick();
+            await nextTick();
+
+            const groupTitles = () => [...document.querySelectorAll('.group-title-input')].map((el) => el.value);
+            const footerButton = (cls, index) => document.querySelectorAll(`.footer-actions .${cls}`)[index];
+            expect(groupTitles()).toEqual(['Group 1', 'Edge cases']);
+
+            let csv;
+            let fileInput;
+            const { Blob, FileReader } = globalThis;
+            const { createObjectURL, revokeObjectURL } = URL;
+            globalThis.Blob = class { constructor(parts) { csv = parts.join(''); } };
+            globalThis.FileReader = class { readAsText(file) { this.result = file.text; this.onload(); } };
+            URL.createObjectURL = () => 'blob:csv';
+            URL.revokeObjectURL = () => {};
+            const clickSpy = vi.spyOn(HTMLElement.prototype, 'click').mockImplementation(function () {
+                if (this.type === 'file') fileInput = this;
+            });
+
+            try {
+                // Export CSV, then import the exported file
+                footerButton('secondary-btn', 1).dispatchEvent(new MouseEvent('click', { bubbles: true }));
+                footerButton('secondary-btn', 0).dispatchEvent(new MouseEvent('click', { bubbles: true }));
+                Object.defineProperty(fileInput, 'files', { value: [{ text: csv }] });
+                fileInput.onchange();
+                await nextTick();
+
+                expect(groupTitles()).toEqual(['Group 1', 'Edge cases']);
+            } finally {
+                clickSpy.mockRestore();
+                Object.assign(globalThis, { Blob, FileReader });
+                Object.assign(URL, { createObjectURL, revokeObjectURL });
+                testBenchStore.showTestBenchCreator = false;
+                await nextTick();
+            }
+        });
     });
 });

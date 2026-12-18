@@ -505,7 +505,8 @@ const importFromCSV = () => {
                     if (group.title) {
                         newGroups.push(group);
                     }
-                    group = { title: line.slice(2), inputs: [], outputs: [] };
+                    // Exported group lines end with ':' (G-<title>:), which is not part of the title
+                    group = { title: line.slice(2).replace(/:$/, ''), inputs: [], outputs: [] };
                 } else {
                     const [name, values] = line.split(':');
                     const isInput = name.startsWith('I-') && inputsName.value.includes(name.slice(2));
