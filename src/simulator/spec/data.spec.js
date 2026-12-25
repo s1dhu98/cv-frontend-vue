@@ -6,6 +6,8 @@ import decoderCircuitData from './circuits/Decoders-plexers-circuitdata.json';
 import { checkIfBackup, scheduleBackup } from '../src/data/backupCircuit';
 import undo from '../src/data/undo';
 import redo from '../src/data/redo';
+import { simulationArea } from '../src/simulationArea';
+import { deleteSelected } from '../src/ux';
 import { scopeList } from '../src/circuit';
 import { errorDetectedGet, errorDetectedSet, play } from '../src/engine';
 import save from '../src/data/save';
@@ -158,6 +160,52 @@ describe('data dir working', () => {
         expect(globalScope.Input[0].state).toBe(editedState);
         expect([globalScope.ox, globalScope.oy, globalScope.scale]).toEqual([125, -75, 2]);
         expect(window.loading).toBe(false);
+    });
+
+    test('undo restores an element deleted without a mouse press', () => {
+        load(decoderCircuitData);
+        const inputCount = globalScope.Input.length;
+        // An earlier edit, backed up by the next mouse press.
+        const edited = globalScope.Input[1];
+        const { x, y } = edited;
+        edited.state = edited.state === 1 ? 0 : 1;
+        const editedState = edited.state;
+        // Selecting the element presses the mouse, which takes a backup.
+        scheduleBackup();
+        simulationArea.lastSelected = globalScope.Input[0];
+        // The Delete key removes it without taking a backup.
+        deleteSelected();
+        expect(globalScope.Input.length).toBe(inputCount - 1);
+
+        undo();
+        expect(globalScope.Input.length).toBe(inputCount);
+        // Only the delete is undone, not the edit before it.
+        const restored = globalScope.Input.find((input) => input.x === x && input.y === y);
+        expect(restored.state).toBe(editedState);
+
+        redo();
+        expect(globalScope.Input.length).toBe(inputCount - 1);
+    });
+
+    test('redo does not overwrite an edit made after undo', () => {
+        load(decoderCircuitData);
+        scheduleBackup();
+        globalScope.Input[0].state = globalScope.Input[0].state === 1 ? 0 : 1;
+        scheduleBackup();
+        undo();
+        expect(globalScope.history).toHaveLength(1);
+
+        // A new edit made without a mouse press, then Ctrl+Y.
+        const inputCount = globalScope.Input.length;
+        simulationArea.lastSelected = globalScope.Input[1];
+        deleteSelected();
+        redo();
+        expect(globalScope.Input.length).toBe(inputCount - 1);
+        expect(globalScope.history).toHaveLength(0);
+
+        // The edit can still be undone.
+        undo();
+        expect(globalScope.Input.length).toBe(inputCount);
     });
 
     test.each([

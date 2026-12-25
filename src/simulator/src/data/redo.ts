@@ -2,6 +2,7 @@
 import { layoutModeGet } from "../layoutMode";
 import Scope, { scopeList } from "../circuit";
 import { loadScope } from "./load";
+import { scheduleBackup } from "./backupCircuit";
 import { updateRestrictedElementsInScope } from "../restrictedElementDiv";
 import { errorDetectedGet, errorDetectedSet, forceResetNodesSet } from "../engine";
 
@@ -28,6 +29,9 @@ declare var loading: boolean;
  */
 export default function redo(scope: ExtendedScope = globalScope): void {
   if (layoutModeGet()) return;
+  // An edit made since the last undo that has no backup yet is a new change:
+  // record it, which clears the redo history, instead of overwriting it.
+  scheduleBackup(scope);
   if (scope.history.length === 0) return;
 
   const previousError = errorDetectedGet();

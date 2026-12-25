@@ -2,6 +2,7 @@
 import { layoutModeGet } from "../layoutMode";
 import Scope, { scopeList } from "../circuit";
 import { loadScope } from "./load";
+import { scheduleBackup } from "./backupCircuit";
 import { updateRestrictedElementsInScope } from "../restrictedElementDiv";
 import { errorDetectedGet, errorDetectedSet, forceResetNodesSet } from "../engine";
 
@@ -15,7 +16,12 @@ declare let globalScope: Scope;
  * @category data
  */
 export default function undo(scope: Scope = globalScope): void {
-  if (layoutModeGet() || scope.backups.length < 2) return;
+  if (layoutModeGet()) return;
+  // Edits made without pressing the mouse on the canvas (Delete key, keyboard
+  // shortcuts, the properties panel) have no backup yet. Record them first so
+  // undo reverts that edit instead of the one before it.
+  scheduleBackup(scope);
+  if (scope.backups.length < 2) return;
 
   const previousError = errorDetectedGet();
   const { ox, oy, scale } = saveGlobalScopePosition();
